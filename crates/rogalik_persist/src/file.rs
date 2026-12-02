@@ -22,20 +22,17 @@ impl FileStore {
 
 impl KVStore for FileStore {
     fn load<T: DeserializeOwned + Serialize>(key: &str, path: Option<&str>) -> Result<T> {
-        let mut f = File::open(FileStore::get_path(key, path)?)?;
-        let mut bytes = vec![];
-        f.read_to_end(&mut bytes)?;
-        Ok(postcard::from_bytes(&bytes)?)
+        let f = File::open(FileStore::get_path(key, path)?)?;
+        let value = ciborium::from_reader(f)?;
+        Ok(value)
     }
     fn store<T: DeserializeOwned + Serialize>(
         key: &str,
         value: &T,
         path: Option<&str>,
     ) -> Result<()> {
-        let bytes = postcard::to_allocvec(value)?;
-
-        let mut f = File::create(FileStore::get_path(key, path)?)?;
-        f.write_all(&bytes)?;
+        let f = File::create(FileStore::get_path(key, path)?)?;
+        ciborium::into_writer(value, f)?;
         Ok(())
     }
     fn load_raw(key: &str, path: Option<&str>) -> Result<Vec<u8>> {
