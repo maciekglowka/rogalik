@@ -1,3 +1,7 @@
+#[cfg(feature = "serialize")]
+use serde::{Deserialize, Serialize};
+
+#[cfg_attr(feature = "serialize", derive(Serialize, Deserialize))]
 pub struct Id<T, S = u16> {
     id: S,
     generation: S,
@@ -51,6 +55,7 @@ impl<T> std::fmt::Debug for Id<T> {
     }
 }
 
+#[cfg_attr(feature = "serialize", derive(Serialize, Deserialize))]
 pub struct Arena<T, S = u16> {
     sparse: Vec<SparseEntry<S>>,
     dense: Zipped<T, S>,
@@ -271,6 +276,7 @@ impl<'a, S: ArenaIndex, T> Iterator for IterMut<'a, S, T> {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "serialize", derive(Serialize, Deserialize))]
 struct SparseEntry<S> {
     /// In case of an occupied entry - current generation.
     /// In case of a free entry - next generation.
@@ -281,6 +287,7 @@ struct SparseEntry<S> {
 }
 
 /// Helper struct making sure both dense vecs are always in sync.
+#[cfg_attr(feature = "serialize", derive(Serialize, Deserialize))]
 struct Zipped<T, U>(Vec<T>, Vec<U>);
 impl<T, U> Zipped<T, U> {
     fn new() -> Self {

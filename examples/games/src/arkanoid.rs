@@ -179,7 +179,8 @@ fn main() {
     let engine = EngineBuilder::new()
         .with_title("Arkanoid".to_string())
         .with_physical_size(WIDTH, HEIGHT)
-        .build(GameState::default(), Box::new(GameScene));
+        .with_scenes(Box::new(GameScene))
+        .build(GameState::default());
     engine.run();
 }
 
