@@ -41,6 +41,7 @@ pub mod prelude {
     pub use rogalik_wgpu::{
         AtlasParams, AtlasPosition, Camera2d, Color, FontParams, GraphicsError, Material,
         MaterialParams, MeshParams, PassParams, PostProcessParams, PostProcessStage, Shader,
-        ShaderKind, ShaderUniform, SpriteParams, TextureData, TextureFiltering, TextureRepeat,
+        ShaderKind, ShaderUniform, SpriteParams, TextParams, TextureData, TextureFiltering,
+        TextureRepeat,
     };
 }

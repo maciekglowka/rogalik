@@ -8,9 +8,10 @@ use rogalik_arena::Id;
 use rogalik_math::vectors::Vector2f;
 
 use crate::{
-    assets::postprocess::PostProcessStage, AtlasParams, Camera2d, Color, FontParams,
-    GraphicsDevTools, GraphicsError, GraphicsInternal, MaterialParams, MeshParams,
-    PostProcessParams, Shader, ShaderKind, ShaderUniform, SpriteParams, TextureData,
+    assets::{font::TextParams, postprocess::PostProcessStage},
+    AtlasParams, Camera2d, Color, FontParams, GraphicsDevTools, GraphicsError, GraphicsInternal,
+    MaterialParams, MeshParams, PostProcessParams, Shader, ShaderKind, ShaderUniform, SpriteParams,
+    TextureData,
 };
 
 const MAX_TIME: f32 = 3600.;
@@ -159,9 +160,14 @@ impl WgpuContext {
         position: Vector2f,
         z_index: i32,
         size: f32,
-        params: SpriteParams,
+        params: TextParams,
     ) -> Result<Vector2f, GraphicsError> {
-        self.ensure_font_size(font, size)?;
+        let font_size = match params.font_size {
+            Some(s) => s,
+            None => size,
+        };
+        self.ensure_font_size(font, font_size)?;
+
         self.renderer2d.draw_text(
             &mut self.assets,
             font,
@@ -171,6 +177,7 @@ impl WgpuContext {
             position,
             z_index,
             size,
+            font_size,
             None,
             params,
         )
@@ -187,9 +194,14 @@ impl WgpuContext {
         z_index: i32,
         size: f32,
         max_width: f32,
-        params: SpriteParams,
+        params: TextParams,
     ) -> Result<Vector2f, GraphicsError> {
-        self.ensure_font_size(font, size)?;
+        let font_size = match params.font_size {
+            Some(s) => s,
+            None => size,
+        };
+        self.ensure_font_size(font, font_size)?;
+
         self.renderer2d.draw_text(
             &mut self.assets,
             font,
@@ -199,6 +211,7 @@ impl WgpuContext {
             position,
             z_index,
             size,
+            font_size,
             Some(max_width),
             params,
         )

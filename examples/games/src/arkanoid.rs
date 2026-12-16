@@ -165,7 +165,7 @@ impl Scene for EndScene {
             center - Vector2f::new(0.5 * width, 0.),
             10,
             9.,
-            SpriteParams::default(),
+            TextParams::default(),
         );
 
         // Reset game on key press
@@ -299,7 +299,7 @@ fn draw_status(game: &GameState, context: &mut Context) {
         bounds.0 + Vector2f::new(0., 9.),
         10,
         9.,
-        SpriteParams::default(),
+        TextParams::default(),
     );
 }
 

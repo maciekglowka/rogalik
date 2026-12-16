@@ -8,8 +8,8 @@ use crate::{
     GraphicsError,
 };
 
-/// (font, text, 100 * size, max_width)
-type Key = (String, String, u32, u32);
+/// (font, text, 100 * render_size, 100 * font_size, max_width)
+type Key = (String, String, u32, u32, u32);
 
 #[derive(Default)]
 pub(crate) struct TextCache {
@@ -29,13 +29,15 @@ impl TextCache {
         assets: &WgpuAssets,
         font_name: &str,
         text: &str,
-        size: f32,
+        render_size: f32,
+        font_size: f32,
         max_width: Option<f32>,
     ) -> Result<&TextLayout, GraphicsError> {
         let key = (
             font_name.to_string(),
             text.to_string(),
-            text_key_size(size),
+            text_key_size(render_size),
+            text_key_size(font_size),
             max_width.unwrap_or(0.) as u32,
         );
 
@@ -44,9 +46,9 @@ impl TextCache {
             Entry::Vacant(vacant) => {
                 let font = assets.get_font(font_name).unwrap();
                 let layout = if let Some(max_width) = max_width {
-                    get_textbox_layout(assets, text, font, size, max_width)?
+                    get_textbox_layout(assets, text, font, render_size, font_size, max_width)?
                 } else {
-                    get_text_layout(assets, text, font, size)?
+                    get_text_layout(assets, text, font, render_size, font_size)?
                 };
                 vacant.insert((layout, true))
             }

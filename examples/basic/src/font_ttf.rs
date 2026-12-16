@@ -43,7 +43,7 @@ impl Game for GameState {
                 Vector2f::new(-0.5 * width, 2. * font_size),
                 0,
                 font_size,
-                SpriteParams::default(),
+                TextParams::default(),
             )
             .unwrap();
 
@@ -57,7 +57,7 @@ impl Game for GameState {
                 0,
                 font_size,
                 200.,
-                SpriteParams::default(),
+                TextParams::default(),
             )
             .unwrap();
 
@@ -71,7 +71,7 @@ impl Game for GameState {
                 0,
                 font_size,
                 200.,
-                SpriteParams::default(),
+                TextParams::default(),
             )
             .unwrap();
     }

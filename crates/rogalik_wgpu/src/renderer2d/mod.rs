@@ -167,9 +167,11 @@ impl Renderer2d {
         size: f32,
         max_width: Option<f32>,
     ) -> Option<Vector2f> {
+        // TODO ask for optional font size for caching together with rendered
+        // font?
         let layout = self
             .text_cache
-            .get(assets, font, text, size, max_width)
+            .get(assets, font, text, size, size, max_width)
             .ok()?;
         Some(Vector2f::new(layout.width, layout.height))
     }
@@ -182,13 +184,14 @@ impl Renderer2d {
         camera_id: Id<Camera2d>,
         position: Vector2f,
         z_index: i32,
-        size: f32,
+        render_size: f32,
+        font_size: f32,
         max_width: Option<f32>,
-        params: SpriteParams,
+        params: crate::assets::font::TextParams,
     ) -> Result<Vector2f, GraphicsError> {
-        let layout = self
-            .text_cache
-            .get(assets, font_name, text, size, max_width)?;
+        let layout =
+            self.text_cache
+                .get(assets, font_name, text, render_size, font_size, max_width)?;
         let sprites = get_text_sprites(assets, layout, position, params)?;
 
         let material = assets.get_material(&layout.material_id).ok_or_else(|| {
