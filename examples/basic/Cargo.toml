@@ -13,6 +13,10 @@ name = "font-bitmap"
 path = "src/font_bitmap.rs"
 
 [[bin]]
+name = "font-scaling"
+path = "src/font_scaling.rs"
+
+[[bin]]
 name = "font-ttf"
 path = "src/font_ttf.rs"
 

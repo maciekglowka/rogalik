@@ -13,8 +13,21 @@ use crate::{
         WgpuAssets,
     },
     structs::Quad,
-    GraphicsError,
+    Color, GraphicsError,
 };
+
+// TODO add rotation?
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TextParams {
+    pub color: Color,
+    /// Font rasterization size.
+    ///
+    /// If set to `None` text rendering size will be used
+    /// to select rendered font atlas.
+    ///
+    /// This option is meant for use with vector fonts.
+    pub font_size: Option<f32>,
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FontParams<'a> {
@@ -154,9 +167,10 @@ pub(crate) fn get_text_layout(
     assets: &WgpuAssets,
     text: &str,
     font: &Font,
-    size: f32,
+    font_size: f32,
+    render_size: f32,
 ) -> Result<TextLayout, GraphicsError> {
-    calculate_layout(assets, [[text]], font, size, None)
+    calculate_layout(assets, [[text]], font, font_size, render_size, None)
 }
 /// Get base wrapped text box layout from an existing atlas.
 ///
@@ -165,18 +179,20 @@ pub(crate) fn get_textbox_layout(
     assets: &WgpuAssets,
     text: &str,
     font: &Font,
-    size: f32,
+    render_size: f32,
+    font_size: f32,
     max_width: f32,
 ) -> Result<TextLayout, GraphicsError> {
     let lines = text.split('\n').map(|s| s.split_inclusive(' '));
-    calculate_layout(assets, lines, font, size, Some(max_width))
+    calculate_layout(assets, lines, font, font_size, render_size, Some(max_width))
 }
 
 fn calculate_layout<T, U, S>(
     assets: &WgpuAssets,
     text: T,
     font: &Font,
-    size: f32,
+    render_size: f32,
+    font_size: f32,
     max_width: Option<f32>,
 ) -> Result<TextLayout, GraphicsError>
 where
@@ -187,15 +203,16 @@ where
     let (scale, material_id, char_metrics, line_metrics) = match &font.kind {
         FontKind::Bitmap(id) => (true, *id, None, None),
         FontKind::Ttf { sizes, .. } => {
-            let size_entry = &sizes[&text_key_size(size)];
+            let size_entry = &sizes[&text_key_size(font_size)];
             (
-                false,
+                font_size != render_size,
                 size_entry.material_id,
                 Some(&size_entry.char_metrics),
                 Some(&size_entry.line_metrics),
             )
         }
     };
+
     let material = assets
         .get_material(&material_id)
         .ok_or_else(|| GraphicsError::ResourceNotFound(format!("material {material_id:?}")))?;
@@ -206,16 +223,16 @@ where
         .ok_or(GraphicsError::NotReady("font atlas"))?;
 
     // Text is anchored top-left (unlike regular sprites).
-    let mut offset = Vector2f::new(0., -(size));
+    let mut offset = Vector2f::new(0., -(render_size));
     let mut chars = Vec::new();
 
     let char_gap = font
         .character_spacing
-        .map(|s| s * size)
+        .map(|s| s * render_size)
         .unwrap_or(0.)
         .round();
 
-    let mut line_spacing = (font.line_spacing.unwrap_or(1.) * size).round();
+    let mut line_spacing = (font.line_spacing.unwrap_or(1.) * render_size).round();
     if let Some(metrics) = line_metrics {
         line_spacing += metrics.gap;
     }
@@ -223,7 +240,7 @@ where
     // Keep the last gap for width calculation.
     let mut h_gap = char_gap;
 
-    let base_h = size;
+    let base_h = render_size;
 
     let mut text_w: f32 = 0.;
 
@@ -290,12 +307,12 @@ where
         offset.x = 0.;
     }
 
-    let line_gap = line_spacing - size;
+    let line_gap = line_spacing - render_size;
 
     Ok(TextLayout {
         chars,
         width: text_w,
-        height: -offset.y - size - line_gap,
+        height: -offset.y - render_size - line_gap,
         material_id,
     })
 }
@@ -307,7 +324,7 @@ pub(crate) fn get_text_sprites(
     assets: &WgpuAssets,
     layout: &TextLayout,
     position: Vector2f,
-    params: SpriteParams,
+    params: TextParams,
 ) -> Result<Vec<Quad>, GraphicsError> {
     let material = assets.get_material(&layout.material_id).ok_or_else(|| {
         GraphicsError::ResourceNotFound(format!("material: {:?}", layout.material_id))
@@ -325,7 +342,14 @@ pub(crate) fn get_text_sprites(
                 char.sprite_index,
                 (position + char.offset).round(),
                 Vector2f::new(char.w, char.h),
-                params,
+                SpriteParams {
+                    color: params.color,
+                    secondary_color: Color::default(),
+                    flip_x: false,
+                    flip_y: false,
+                    rotate: 0.,
+                    slice: None,
+                },
             )
         })
         .collect())
