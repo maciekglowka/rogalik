@@ -1,4 +1,7 @@
-use std::io::Cursor;
+use std::{
+    io::Cursor,
+    sync::{Arc, Mutex},
+};
 use symphonia::core::{
     audio::SampleBuffer, codecs::DecoderOptions, formats::FormatOptions, io::MediaSourceStream,
     meta::MetadataOptions, probe::Hint,
@@ -7,7 +10,10 @@ use symphonia::core::{
 use rogalik_arena::Id;
 use rogalik_assets::{Asset, AssetContext, AssetState, AssetStore};
 
-use crate::{engine::CHANNEL_COUNT, AudioError};
+use crate::{
+    engine::{AudioState, CHANNEL_COUNT},
+    AudioError,
+};
 
 pub struct PlaybackParams<'a> {
     pub volume: f32,
@@ -131,109 +137,159 @@ pub(crate) struct AudioSource {
     volume: f32,
 }
 impl AudioSource {
-    pub fn new(asset_id: Id<Asset>, asset_store: &AssetStore) -> Result<Self, AudioError> {
-        let mut source = AudioSource {
+    pub(crate) fn new(asset_id: Id<Asset>) -> Result<Self, AudioError> {
+        let source = AudioSource {
             asset_id,
             samples: Vec::new(),
             channel_count: 0,
             volume: 1.,
         };
-        source.create_data(asset_store)?;
         Ok(source)
     }
 
-    // pub fn play(&mut self, looped: bool) {
-    //     self.cursor = 0;
-    //     self.looped = looped;
-    //     self.state = SourceState::Playing;
-    // }
-
-    // pub fn resume(&mut self) {
-    //     self.state = SourceState::Playing;
-    // }
-
-    // pub fn stop(&mut self) {
-    //     self.state = SourceState::Stopped;
-    // }
-
-    // pub fn is_playing(&self) -> bool {
-    //     self.state == SourceState::Playing
-    // }
-
-    pub fn set_volume(&mut self, volume: f32) {
+    pub(crate) fn set_volume(&mut self, volume: f32) {
         self.volume = volume;
     }
 
-    pub fn check_update(&mut self, asset_store: &mut AssetStore) {
+    /// Checks whether audio source has been fully initialized.
+    pub(crate) fn ready(&self) -> bool {
+        !self.samples.is_empty()
+    }
+
+    /// Hot reload audio asset.
+    ///
+    /// Since this function is dev only it currently does not spawn a background
+    /// thread.
+    pub(crate) fn check_update(&mut self, asset_store: &mut AssetStore) {
         if let Some(asset) = asset_store.get(self.asset_id) {
             if asset.state == AssetState::Updated {
-                let _ = self.create_data(asset_store);
+                match process_audio_source(asset.data.get().to_vec()) {
+                    Ok((samples, channel_count)) => {
+                        self.samples = samples;
+                        self.channel_count = channel_count;
+                    }
+                    Err(e) => {
+                        log::error!("audio source reload failed: {e}")
+                    }
+                }
                 #[cfg(dev_tools)]
                 asset_store.mark_read(self.asset_id);
             }
         }
     }
+}
 
-    /// Create sample and channel_count data from the asset.
-    fn create_data(&mut self, asset_store: &AssetStore) -> Result<(), AudioError> {
-        let asset = asset_store.get(self.asset_id).ok_or_else(|| {
-            AudioError::AssetError(format!("invalid asset id: {:?}", self.asset_id))
-        })?;
+pub(crate) fn load_source(
+    state_ref: Arc<Mutex<AudioState>>,
+    name: &str,
+    path: &str,
+) -> Result<(), AudioError> {
+    let mut state = state_ref.lock().unwrap();
 
-        let source = Cursor::new(asset.data.get().to_vec());
-        let source_stream = MediaSourceStream::new(Box::new(source), Default::default());
+    let (asset_id, data) = {
+        // TODO can those mutexes deadlock?
+        let store = &mut state.assets.asset_store.lock().unwrap();
+        let asset_id = store.load(path)?;
+        let data = store
+            .get(asset_id)
+            .ok_or_else(|| AudioError::AssetError(format!("invalid asset id: {asset_id:?}")))?
+            .data
+            .get()
+            .to_vec();
+        (asset_id, data)
+    };
 
-        let meta_opts = MetadataOptions::default();
-        let fmt_opts = FormatOptions {
-            enable_gapless: true,
-            ..Default::default()
-        };
+    let source = AudioSource::new(asset_id)?;
+    let source_id = state.assets.sources.insert(source);
+    state
+        .assets
+        .source_names
+        .insert(name.to_string(), source_id);
 
-        let mut probed = symphonia::default::get_probe()
-            .format(&Hint::new(), source_stream, &fmt_opts, &meta_opts)
+    drop(state);
+
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = std::thread::spawn(move || {
+        let _ = create_source_data(data, source_id, state_ref);
+    });
+    #[cfg(target_arch = "wasm32")]
+    create_source_data(data, source_id, state_ref)?;
+
+    Ok(())
+}
+
+/// Create sample and channel_count data from the asset.
+fn create_source_data(
+    raw_data: Vec<u8>,
+    source_id: Id<AudioSource>,
+    state: Arc<Mutex<AudioState>>,
+) -> Result<(), AudioError> {
+    let (samples, channel_count) = process_audio_source(raw_data)?;
+
+    let assets = &mut state.lock().unwrap().assets;
+    let source = assets
+        .sources
+        .get_mut(&source_id)
+        .expect("source must be valid at this point");
+
+    log::debug!(
+        "Loaded audio source, samples: {}, channels: {}",
+        samples.len(),
+        channel_count
+    );
+
+    source.samples = samples;
+    source.channel_count = channel_count;
+
+    Ok(())
+}
+
+/// On success returns (samples, channel_count)
+fn process_audio_source(raw_data: Vec<u8>) -> Result<(Vec<f32>, usize), AudioError> {
+    let asset_source = Cursor::new(raw_data);
+    let source_stream = MediaSourceStream::new(Box::new(asset_source), Default::default());
+
+    let meta_opts = MetadataOptions::default();
+    let fmt_opts = FormatOptions {
+        enable_gapless: true,
+        ..Default::default()
+    };
+
+    let mut probed = symphonia::default::get_probe()
+        .format(&Hint::new(), source_stream, &fmt_opts, &meta_opts)
+        .map_err(|e| AudioError::SourceError(e.to_string()))?;
+
+    // First track only!
+    let track = probed
+        .format
+        .tracks()
+        .iter()
+        .next()
+        .ok_or_else(|| AudioError::SourceError("first track not found".to_string()))?;
+
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .map_err(|e| AudioError::SourceError(e.to_string()))?;
+
+    let mut samples: Vec<f32> = Vec::new();
+    let mut channel_count = 0;
+
+    while let Ok(packet) = probed.format.next_packet() {
+        let decoded = decoder
+            .decode(&packet)
             .map_err(|e| AudioError::SourceError(e.to_string()))?;
 
-        // First track only!
-        let track = probed
-            .format
-            .tracks()
-            .iter()
-            .next()
-            .ok_or_else(|| AudioError::SourceError("first track not found".to_string()))?;
-
-        let mut decoder = symphonia::default::get_codecs()
-            .make(&track.codec_params, &DecoderOptions::default())
-            .map_err(|e| AudioError::SourceError(e.to_string()))?;
-
-        let mut samples: Vec<f32> = Vec::new();
-
-        while let Ok(packet) = probed.format.next_packet() {
-            let decoded = decoder
-                .decode(&packet)
-                .map_err(|e| AudioError::SourceError(e.to_string()))?;
-
-            let channel_count = decoded.spec().channels.count();
-            if channel_count > 2 {
-                // Only mono and stereo tracks are supported.
-                return Err(AudioError::SourceError(format!(
-                    "invalid channel count: {channel_count}"
-                )));
-            }
-            self.channel_count = channel_count;
-
-            let mut sample_buf =
-                SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
-            sample_buf.copy_interleaved_ref(decoded);
-            samples.extend(sample_buf.samples());
+        channel_count = decoded.spec().channels.count();
+        if channel_count > 2 {
+            // Only mono and stereo tracks are supported.
+            return Err(AudioError::SourceError(format!(
+                "invalid channel count: {channel_count}"
+            )));
         }
 
-        self.samples = samples;
-        log::debug!(
-            "Loaded audio source, samples: {}, channels: {}",
-            self.samples.len(),
-            self.channel_count
-        );
-
-        Ok(())
+        let mut sample_buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
+        sample_buf.copy_interleaved_ref(decoded);
+        samples.extend(sample_buf.samples());
     }
+    Ok((samples, channel_count))
 }

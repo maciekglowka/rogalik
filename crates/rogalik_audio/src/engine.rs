@@ -25,6 +25,22 @@ impl AudioEngine {
     pub fn set_master_volume(&mut self, volume: f32) {
         self.state.lock().unwrap().master_volume = volume;
     }
+    /// Checks whether specified asset has been processed and is ready to be
+    /// played.
+    pub fn ready(&self, name: &str) -> bool {
+        let state = self.state.lock().unwrap();
+        let Some(source) = state.assets.source_names.get(name).copied() else {
+            return false;
+        };
+
+        state
+            .assets
+            .sources
+            .get(&source)
+            .map(|s| s.ready())
+            .unwrap_or(false)
+    }
+
     /// Starts playing the audio source identified by `name`.
     /// If `looped` is true, the audio will loop indifinitely.
     pub fn play(
@@ -49,6 +65,16 @@ impl AudioEngine {
             .get(name)
             .copied()
             .ok_or_else(|| AudioError::SourceNotFound(name.to_string()))?;
+
+        if !state
+            .assets
+            .sources
+            .get(&source)
+            .ok_or_else(|| AudioError::SourceNotFound(name.to_string()))?
+            .ready()
+        {
+            return Err(AudioError::SourceNotReady(name.to_string()));
+        }
 
         Ok(state
             .playbacks
@@ -229,7 +255,7 @@ pub struct AudioSetup<'a>(&'a mut AudioEngine);
 impl<'a> AudioSetup<'a> {
     /// Loads an audio source from a given path and associates it with a `name`.
     pub fn load_source(&mut self, name: &str, path: &str) -> Result<(), AudioError> {
-        self.0.state.lock().unwrap().assets.load_source(name, path)
+        crate::source::load_source(Arc::clone(&self.0.state), name, path)
     }
     /// Crates audio bus that can be used as a source play target.
     ///
@@ -259,8 +285,8 @@ impl<'a> AudioSetup<'a> {
     }
 }
 
-struct AudioState {
-    assets: crate::assets::AudioAssets,
+pub(crate) struct AudioState {
+    pub(crate) assets: crate::assets::AudioAssets,
     buses: Arena<AudioBus>,
     bus_names: HashMap<String, Id<AudioBus>>, // lookup
     playbacks: Arena<AudioPlayback>,

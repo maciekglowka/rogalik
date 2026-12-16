@@ -38,6 +38,7 @@ pub trait AudioInternal {
 pub enum AudioError {
     AssetError(String),
     SourceNotFound(String),
+    SourceNotReady(String),
     SourceError(String),
     BusNotFound(String),
     BusExists(String),
@@ -51,6 +52,9 @@ impl std::fmt::Display for AudioError {
             }
             Self::SourceNotFound(name) => {
                 write!(f, "audio source not found: {name}")
+            }
+            Self::SourceNotReady(name) => {
+                write!(f, "audio source not ready: {name}")
             }
             Self::SourceError(inner) => {
                 write!(f, "audio source error: {inner}")

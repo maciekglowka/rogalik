@@ -4,12 +4,12 @@ use std::{
 };
 
 use rogalik_arena::{Arena, Id};
-use rogalik_assets::{AssetContext, AssetStore};
+use rogalik_assets::AssetStore;
 
 use crate::{source::AudioSource, AudioError};
 
 pub(crate) struct AudioAssets {
-    asset_store: Arc<Mutex<AssetStore>>,
+    pub(crate) asset_store: Arc<Mutex<AssetStore>>,
     pub(crate) source_names: HashMap<String, Id<AudioSource>>, // lookup
     pub(crate) sources: Arena<AudioSource>,
 }
@@ -20,21 +20,6 @@ impl AudioAssets {
             source_names: HashMap::new(),
             sources: Arena::new(),
         }
-    }
-    pub(crate) fn load_source(&mut self, name: &str, path: &str) -> Result<(), AudioError> {
-        let mut store = self
-            .asset_store
-            .lock()
-            .expect("Can't acquire the asset store!");
-
-        let asset_id = store.load(path)?;
-
-        let source = AudioSource::new(asset_id, &store)?;
-        let source_id = self.sources.insert(source);
-
-        self.source_names.insert(name.to_string(), source_id);
-
-        Ok(())
     }
     /// Applies closure to a single clip identified by name.
     pub(crate) fn with_source_mut(
