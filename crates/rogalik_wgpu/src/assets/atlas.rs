@@ -3,6 +3,12 @@ use rogalik_math::vectors::Vector2f;
 use crate::structs::{Color, Quad, Vertex};
 
 #[derive(Clone, Copy, Default)]
+pub struct MeshParams {
+    pub color: Color,
+    pub secondary_color: Color,
+}
+
+#[derive(Clone, Copy, Default)]
 pub struct SpriteParams {
     pub color: Color,
     pub secondary_color: Color,

@@ -37,7 +37,6 @@ pub(crate) struct WgpuAssets {
     pub(crate) builtin_shaders: HashMap<BuiltInShader, Id<Shader>>,
     pub(crate) cameras: Arena<camera::Camera2d>,
     pub(crate) default_shader: Option<Id<Shader>>,
-    // pub(crate) default_normal: Option<Id<TextureData>>,
     pub(crate) default_diffuse: Option<Id<TextureData>>,
     pub(crate) fonts: HashMap<String, Font>,
     pub(crate) pipeline_layouts: HashMap<BindGroupLayoutKind, wgpu::PipelineLayout>,

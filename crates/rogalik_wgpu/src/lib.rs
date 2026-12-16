@@ -11,7 +11,7 @@ mod structs;
 mod tools;
 mod utils;
 
-pub use assets::atlas::{AtlasParams, AtlasPosition, SpriteParams};
+pub use assets::atlas::{AtlasParams, AtlasPosition, MeshParams, SpriteParams};
 pub use assets::camera::Camera2d;
 pub use assets::font::FontParams;
 pub use assets::material::{Material, MaterialParams};

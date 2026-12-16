@@ -116,15 +116,17 @@ impl SpritePass {
         self.indices.clear();
         self.indices
             .extend(self.triangle_queue.iter().flat_map(|t| t.indices));
-        // let indices = self
-        //     .triangle_queue
-        //     .iter()
-        //     .flat_map(|t| t.indices)
-        //     .collect::<Vec<_>>();
 
         // Single tri size == 6 Bytes (3 * u16).
         let index_size = 6 * self.triangle_queue.len();
         self.index_buffer.ensure_size(index_size as u64, device);
+
+        // Ensure buffer has valid layout.
+        // Should be safe to add extra item after ensure_size
+        // as buffer sizes are always power of two.
+        if self.indices.len() % 2 == 1 {
+            self.indices.push(0);
+        }
 
         let index_data = bytemuck::cast_slice(&self.indices);
         queue.write_buffer(self.index_buffer.unchecked(), 0, index_data);

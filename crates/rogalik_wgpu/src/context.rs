@@ -9,8 +9,8 @@ use rogalik_math::vectors::Vector2f;
 
 use crate::{
     assets::postprocess::PostProcessStage, AtlasParams, Camera2d, Color, FontParams,
-    GraphicsDevTools, GraphicsError, GraphicsInternal, MaterialParams, PostProcessParams, Shader,
-    ShaderKind, ShaderUniform, SpriteParams, TextureData,
+    GraphicsDevTools, GraphicsError, GraphicsInternal, MaterialParams, MeshParams,
+    PostProcessParams, Shader, ShaderKind, ShaderUniform, SpriteParams, TextureData,
 };
 
 const MAX_TIME: f32 = 3600.;
@@ -125,19 +125,20 @@ impl WgpuContext {
         uvs: &[Vector2f],
         indices: &[u16],
         z_index: i32,
+        params: MeshParams,
     ) -> Result<(), GraphicsError> {
-        // TODO create MeshParams to allow color passing.
         let vs = vertices
             .iter()
             .zip(uvs)
             .map(|(v, uv)| crate::structs::Vertex {
                 position: [v.x, v.y, 0.],
-                color: [1., 1., 1., 1.],
-                secondary_color: [1., 1., 1., 1.],
+                color: params.color.as_srgb(),
+                secondary_color: params.secondary_color.as_srgb(),
                 tex_coords: [uv.x, uv.y],
             })
             // TODO allocation can be avoided here
             .collect::<Vec<_>>();
+
         self.renderer2d.draw_mesh(
             &self.assets,
             material,

@@ -103,6 +103,14 @@ impl Vector2<f32> {
             y: self.y.round(),
         }
     }
+    pub fn rotate(&self, a: f32) -> Self {
+        let sn = a.sin();
+        let cs = a.cos();
+        Self {
+            x: self.x * cs - self.y * sn,
+            y: self.x * sn + self.y * cs,
+        }
+    }
 }
 
 impl<T: Num + Copy> Add for Vector2<T> {
