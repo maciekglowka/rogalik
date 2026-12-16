@@ -254,6 +254,9 @@ impl crate::AudioInternal for AudioEngine {
 pub struct AudioSetup<'a>(&'a mut AudioEngine);
 impl<'a> AudioSetup<'a> {
     /// Loads an audio source from a given path and associates it with a `name`.
+    ///
+    /// On non-WASM platforms sources are processed in background threads
+    /// and might not be immediately ready to play.
     pub fn load_source(&mut self, name: &str, path: &str) -> Result<(), AudioError> {
         crate::source::load_source(Arc::clone(&self.0.state), name, path)
     }
