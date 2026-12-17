@@ -48,6 +48,11 @@ impl AudioEngine {
         name: &str,
         params: PlaybackParams,
     ) -> Result<Id<AudioPlayback>, AudioError> {
+        let sample_rate = self
+            .params
+            .map(|p| p.sample_rate)
+            .ok_or(AudioError::AudioNotReady)?;
+
         let mut state = self.state.lock().unwrap();
         let bus = match params.bus {
             None => None,
@@ -78,7 +83,7 @@ impl AudioEngine {
 
         Ok(state
             .playbacks
-            .insert(AudioPlayback::play(source, bus, params)))
+            .insert(AudioPlayback::play(source, bus, params, sample_rate)))
     }
     /// Queries state of a playback identified by `id`.
     ///
@@ -90,9 +95,11 @@ impl AudioEngine {
             .unwrap()
             .playbacks
             .get_mut(id)
-            .map(|p| p.state)
+            .map(|p| p.controller.state)
     }
     /// Modify requested playback by a provided closure.
+    ///
+    /// Best used for one-shot actions such as stopping the sound.
     pub fn with_playback_mut(
         &mut self,
         id: &Id<AudioPlayback>,
@@ -191,7 +198,7 @@ impl crate::AudioInternal for AudioEngine {
                             }
 
                             for (id, playback) in state.playbacks.iter_mut() {
-                                match playback.state {
+                                match playback.controller.state {
                                     PlaybackState::Playing => (),
                                     PlaybackState::Finished => {
                                         to_remove.push(id);
@@ -220,7 +227,7 @@ impl crate::AudioInternal for AudioEngine {
                                         }
                                     }
                                     // Should be removed and next iteration.
-                                    None => playback.state = PlaybackState::Finished,
+                                    None => playback.controller.state = PlaybackState::Finished,
                                 }
                             }
 

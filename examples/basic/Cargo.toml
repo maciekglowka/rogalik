@@ -5,6 +5,10 @@ edition = "2024"
 publish = false
 
 [[bin]]
+name = "audio-fade"
+path = "src/audio_fade.rs"
+
+[[bin]]
 name = "camera"
 path = "src/camera.rs"
 

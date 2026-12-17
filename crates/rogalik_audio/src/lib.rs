@@ -5,7 +5,9 @@ mod engine;
 mod source;
 
 pub use engine::{AudioEngine, AudioSetup};
-pub use source::{AudioPlayback, PlaybackParams, PlaybackState};
+pub use source::{
+    AudioPlayback, AudioProcessor, PlaybackController, PlaybackParams, PlaybackState,
+};
 
 #[derive(Clone, Copy)]
 pub struct AudioDeviceParams {
@@ -36,6 +38,7 @@ pub trait AudioInternal {
 
 #[derive(Debug)]
 pub enum AudioError {
+    AudioNotReady,
     AssetError(String),
     SourceNotFound(String),
     SourceNotReady(String),
@@ -47,6 +50,9 @@ pub enum AudioError {
 impl std::fmt::Display for AudioError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::AudioNotReady => {
+                write!(f, "audio device is not ready or has not been enabled")
+            }
             Self::AssetError(inner) => {
                 write!(f, "audio asset error: {inner}")
             }
